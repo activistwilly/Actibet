@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SportsBet Full Version</title>
+<style>
+body { margin:0; font-family: Arial, sans-serif; background:black; color:#fff; }
+.hidden { display:none !important; }
+header { background:#0b3d0b; padding:15px; display:flex; justify-content:space-between; align-items:center; position: sticky; top:0; z-index:10; }
+header h2 { margin:0; font-size:20px; }
+header div button { margin-left:8px; padding:5px 10px; cursor:pointer; border:none; border-radius:4px; background:#0b3d0b; color:white; }
+main { display:flex; flex-wrap: wrap; padding:15px; gap:15px; }
+.match { background:#1a1a1a; border-radius:8px; padding:10px; margin-bottom:10px; }
+.match h4, .match p { margin:0 0 5px 0; }
+.odds button { margin:5px 5px 0 0; padding:8px 12px; border:none; border-radius:4px; background:#0b3d0b; color:white; cursor:pointer; }
+.betslip { background:#1a1a1a; border-radius:8px; padding:10px; flex:1; min-width:250px; }
+.betslip h3 { margin-top:0; }
+.bet-item { display:flex; justify-content:space-between; margin-bottom:5px; }
+.bet-item span { cursor:pointer; }
+.center { height:100vh; display:flex; justify-content:center; align-items:center; }
+.auth-box { background:#1a1a1a; padding:20px; border-radius:8px; width:300px; }
+.auth-box input, .auth-box button { width:100%; padding:10px; margin:8px 0; border-radius:4px; border:none; }
+.auth-box button { background:#0b3d0b; color:white; cursor:pointer; }
+.modal { position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); justify-content:center; align-items:center; display:none; z-index:100; }
+.modal.show { display:flex; }
+.modal-box { background:#1a1a1a; padding:20px; border-radius:8px; width:90%; max-width:300px; }
+@media(max-width:768px){ main { flex-direction:column; } }
+</style>
+</head>
+<body>
+
+<!-- AUTH -->
+<div id="auth" class="center">
+  <div class="auth-box" id="authBox">
+    <h2>Login</h2>
+    <input id="loginPhone" placeholder="Phone number">
+    <input id="loginPass" type="password" placeholder="Password">
+    <button onclick="login()">Login</button>
+    <p onclick="showRegister()" style="color:#0b3d0b; cursor:pointer;">Create account</p>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app" class="hidden">
+  <header>
+    <h2>⚽ ACTIBET</h2>
+    <div>
+      <span>Balance: <b id="balance">1000</b> KES</span>
+      <button onclick="openDeposit()">Deposit</button>
+      <button onclick="openWithdraw()">Withdraw</button>
+      <button onclick="logout()">Logout</button>
+    </div>
+  </header>
+
+  <main>
+    <section style="flex:3; min-width:250px;">
+      <h3>Matches</h3>
+      <div id="matchesContainer"></div>
+    </section>
+
+    <aside class="betslip">
+      <h3>Bet Slip</h3>
+      <ul id="betList"></ul>
+      <p>Total Odds: <b><span id="totalOdds">1.00</span></b></p>
+      <input id="stake" type="number" placeholder="Stake" oninput="updateWin()">
+      <p>Possible Win: <b><span id="possibleWin">0.00</span> KES</b></p>
+      <button onclick="placeBet()">Place Bet</button>
+
+      <h4>Bets</h4>
+      <div>
+        <button onclick="showBetTab('open')">Open</button>
+        <button onclick="showBetTab('won')">Won</button>
+        <button onclick="showBetTab('lost')">Lost</button>
+      </div>
+      <ul id="betHistory"></ul>
+      <button onclick="resolveBets()">Resolve Bets (Simulate Result)</button>
+    </aside>
+  </main>
+</div>
+
+<!-- REGISTER MODAL -->
+<div id="registerModal" class="modal">
+  <div class="modal-box">
+    <h3>Register</h3>
+    <input id="regPhone" placeholder="Phone number">
+    <input id="regPass" type="password" placeholder="Password">
+    <button onclick="sendOTP()">Send Code</button>
+    <button onclick="closeModals()">Cancel</button>
+  </div>
+</div>
+
+<!-- OTP MODAL -->
+<div id="otpModal" class="modal">
+  <div class="modal-box">
+    <h3>Enter OTP</h3>
+    <p>Code sent to <span id="otpPhone"></span></p>
+    <input id="otpInput" placeholder="Enter code">
+    <button onclick="verifyOTP()">Verify</button>
+    <button onclick="closeModals()">Cancel</button>
+  </div>
+</div>
+
+<!-- DEPOSIT MODAL -->
+<div id="depositModal" class="modal">
+  <div class="modal-box">
+    <h3>Deposit (STK Simulation)</h3>
+    <input id="depPhone" placeholder="Phone number">
+    <input id="depAmount" type="number" placeholder="Amount">
+    <button onclick="sendSTK()">Send STK Push</button>
+    <button onclick="closeModals()">Cancel</button>
+  </div>
+</div>
+
+<!-- WITHDRAW MODAL -->
+<div id="withdrawModal" class="modal">
+  <div class="modal-box">
+    <h3>Withdraw</h3>
+    <input id="withPhone" placeholder="Phone number">
+    <input id="withAmount" type="number" placeholder="Amount">
+    <button onclick="processWithdraw()">Confirm Withdraw</button>
+    <button onclick="closeModals()">Cancel</button>
+  </div>
+</div>
+
+<!-- STK MODAL -->
+<div id="stkModal" class="modal">
+  <div class="modal-box">
+    <h3>📲 STK Push Sent</h3>
+    <p id="stkPhone">Phone: </p>
+    <p id="stkAmount">Amount: </p>
+    <p id="stkStatus">Waiting for confirmation...</p>
+  </div>
+</div>
+
+<script>
+/* REFERENCES */
+const otpPhone = document.getElementById("otpPhone");
+const otpInput = document.getElementById("otpInput");
+const matchesContainer = document.getElementById("matchesContainer");
+const betList = document.getElementById("betList");
+const totalOddsEl = document.getElementById("totalOdds");
+const possibleWin = document.getElementById("possibleWin");
+const stake = document.getElementById("stake");
+const betHistory = document.getElementById("betHistory");
+
+/* VARIABLES */
+let balance = 1000;
+let bets = [];
+let betHistoryData = []; 
+let currentBetTab = 'open';
+let generatedOTP = '';
+let currentRegisterPhone = '';
+let currentRegisterPass = '';
+let users = []; // store registered users {phone, pass}
+
+/* --- AUTH FUNCTIONS --- */
+function showRegister(){
+  document.getElementById("auth").classList.add("hidden");
+  document.getElementById("registerModal").classList.add("show");
+}
+
+function sendOTP(){
+  currentRegisterPhone = document.getElementById("regPhone").value;
+  currentRegisterPass = document.getElementById("regPass").value;
+  if(!currentRegisterPhone || !currentRegisterPass){ alert("Enter phone & password"); return;}
+  generatedOTP = Math.floor(100000 + Math.random()*900000).toString();
+  alert("OTP (simulated): " + generatedOTP); // For testing
+  otpPhone.textContent = currentRegisterPhone;
+  document.getElementById("registerModal").classList.remove("show");
+  document.getElementById("otpModal").classList.add("show");
+}
+
+function verifyOTP(){
+  const entered = otpInput.value;
+  if(entered === generatedOTP){
+    users.push({phone:currentRegisterPhone, pass:currentRegisterPass});
+    alert("Registration successful ✅");
+    document.getElementById("otpModal").classList.remove("show");
+    document.getElementById("auth").classList.remove("hidden");
+  } else {
+    alert("Invalid OTP");
+  }
+}
+
+function login(){
+  const phone = document.getElementById("loginPhone").value;
+  const pass = document.getElementById("loginPass").value;
+  const user = users.find(u => u.phone === phone && u.pass === pass);
+  if(user){
+    document.getElementById("auth").classList.add("hidden");
+    document.getElementById("app").classList.remove("hidden");
+  } else {
+    alert("Invalid phone or password");
+  }
+}
+
+function logout(){
+  document.getElementById("app").classList.add("hidden");
+  document.getElementById("auth").classList.remove("hidden");
+}
+
+/* --- MODALS --- */
+function closeModals(){
+  document.querySelectorAll(".modal").forEach(m=>m.classList.remove("show"));
+}
+
+/* --- DEPOSIT/STK SIMULATION --- */
+function openDeposit(){ document.getElementById("depositModal").classList.add("show"); }
+function openWithdraw(){ document.getElementById("withdrawModal").classList.add("show"); }
+
+function sendSTK(){
+  const phone = document.getElementById("depPhone").value;
+  const amt = Number(document.getElementById("depAmount").value);
+  if(!phone || amt<=0) return alert("Invalid deposit");
+  document.getElementById("stkPhone").textContent = "Phone: "+phone;
+  document.getElementById("stkAmount").textContent = "Amount: "+amt+" KES";
+  document.getElementById("stkStatus").textContent = "STK Push sent";
+  document.getElementById("stkModal").classList.add("show");
+  setTimeout(()=>{
+    document.getElementById("stkStatus").textContent = "Payment confirmed ✅";
+    balance += amt;
+    document.getElementById("balance").textContent = balance;
+    closeModals();
+  },2000);
+}
+
+function processWithdraw(){
+  const amt = Number(document.getElementById("withAmount").value);
+  if(amt<=0 || amt>balance) return alert("Invalid");
+  balance -= amt;
+  document.getElementById("balance").textContent = balance;
+  alert("Withdraw successful ✅");
+  closeModals();
+}
+
+/* --- MATCHES --- */
+const matchesData = [
+  { teams:["Man United","Liverpool"], odds:[2.1,3.4,2.9], league:"Premier League", country:"England", date:"2026-02-10", time:"18:00" },
+  { teams:["Arsenal","Chelsea"], odds:[2.3,3.2,2.8], league:"Premier League", country:"England", date:"2026-02-11", time:"20:00" },
+  { teams:["Barcelona","Real Madrid"], odds:[1.9,3.5,3.0], league:"La Liga", country:"Spain", date:"2026-02-12", time:"19:00" },
+  { teams:["Atletico","Sevilla"], odds:[2.2,3.3,2.7], league:"La Liga", country:"Spain", date:"2026-02-13", time:"21:00" },
+  { teams:["PSG","Bayern"], odds:[2.3,3.1,2.6], league:"Ligue 1/Bundesliga", country:"France/Germany", date:"2026-02-14", time:"19:30" },
+  { teams:["Juventus","Inter"], odds:[2.0,3.4,3.0], league:"Serie A", country:"Italy", date:"2026-02-15", time:"18:45" },
+  { teams:["Napoli","Milan"], odds:[2.4,3.2,2.5], league:"Serie A", country:"Italy", date:"2026-02-16", time:"21:00" },
+  { teams:["Dortmund","Leverkusen"], odds:[2.1,3.5,2.8], league:"Bundesliga", country:"Germany", date:"2026-02-17", time:"20:00" },
+  { teams:["RB Leipzig","Freiburg"], odds:[2.2,3.3,2.9], league:"Bundesliga", country:"Germany", date:"2026-02-18", time:"18:30" },
+  { teams:["Lyon","Marseille"], odds:[2.3,3.2,2.7], league:"Ligue 1", country:"France", date:"2026-02-19", time:"21:00" },
+  { teams:["Benfica","Porto"], odds:[2.0,3.6,2.9], league:"Primeira Liga", country:"Portugal", date:"2026-02-20", time:"20:00" },
+  { teams:["Sporting","Braga"], odds:[2.1,3.4,2.8], league:"Primeira Liga", country:"Portugal", date:"2026-02-21", time:"18:00" },
+  { teams:["Ajax","PSV"], odds:[2.2,3.3,2.7], league:"Eredivisie", country:"Netherlands", date:"2026-02-22", time:"19:00" },
+  { teams:["Feyenoord","AZ"], odds:[2.3,3.2,2.6], league:"Eredivisie", country:"Netherlands", date:"2026-02-23", time:"21:00" },
+  { teams:["Celtic","Rangers"], odds:[2.0,3.5,2.8], league:"Scottish Premiership", country:"Scotland", date:"2026-02-24", time:"17:00" },
+  { teams:["Hearts","Hibernian"], odds:[2.1,3.3,2.9], league:"Scottish Premiership", country:"Scotland", date:"2026-02-25", time:"19:30" },
+  { teams:["Galatasaray","Fenerbahce"], odds:[2.2,3.4,2.7], league:"Süper Lig", country:"Turkey", date:"2026-02-26", time:"20:00" },
+  { teams:["Besiktas","Trabzonspor"], odds:[2.3,3.3,2.8], league:"Süper Lig", country:"Turkey", date:"2026-02-27", time:"18:45" },
+  { teams:["PSV","Feyenoord"], odds:[2.1,3.5,2.9], league:"Eredivisie", country:"Netherlands", date:"2026-02-28", time:"21:00" },
+  { teams:["Valencia","Atletico"], odds:[2.0,3.4,2.8], league:"La Liga", country:"Spain", date:"2026-03-01", time:"22:00" }
+];
+
+matchesData.forEach(m=>{
+  const div = document.createElement("div");
+  div.className="match";
+  div.innerHTML = `
+    <h4 style="font-size:14px; margin-bottom:5px;">${m.teams[0]} vs ${m.teams[1]}</h4>
+    <p style="font-size:12px; margin:0;">${m.league} - ${m.country}</p>
+    <p style="font-size:12px; margin:0;">Date: ${m.date} | Time: ${m.time}</p>
+  `;
+  m.odds.forEach((o,i)=>{
+    const btn = document.createElement("button");
+    btn.textContent = o.toFixed(2);
+    btn.onclick = ()=>{
+      const existing = bets.find(b => b.match === `${m.teams[0]} vs ${m.teams[1]}`);
+      if(existing){
+        existing.team = i===1?'Draw':m.teams[i===0?0:1];
+        existing.odds = o;
+      } else {
+        bets.push({team:i===1?'Draw':m.teams[i===0?0:1], odds:o, match:`${m.teams[0]} vs ${m.teams[1]}`});
+      }
+      Array.from(div.querySelectorAll("button")).forEach(b=>{ b.style.background="#0b3d0b"; b.style.color="white"; });
+      btn.style.background="yellow"; btn.style.color="black";
+      renderBets();
+    };
+    div.appendChild(btn);
+  });
+  matchesContainer.appendChild(div);
+});
+
+/* --- BET FUNCTIONS --- */
+function renderBets(){
+  betList.innerHTML = '';
+  let total = 1;
+  bets.forEach((b,i)=>{
+    total *= b.odds;
+    const li = document.createElement("li");
+    li.className="bet-item";
+    li.innerHTML = `<span>${b.match} - ${b.team} (${b.odds.toFixed(2)})</span>
+    <span onclick="removeBet(${i})">❌</span>`;
+    betList.appendChild(li);
+  });
+  totalOddsEl.textContent = total.toFixed(2);
+  updateWin();
+}
+
+function removeBet(index){ bets.splice(index,1); renderBets(); }
+
+function updateWin(){
+  const stakeVal = Number(stake.value)||0;
+  let total = bets.reduce((acc,b)=>acc*b.odds,1);
+  possibleWin.textContent = (stakeVal*total).toFixed(2);
+}
+
+function placeBet(){
+  const stakeVal = Number(stake.value);
+  if(stakeVal<=0 || stakeVal>balance){ alert("Invalid stake"); return;}
+  balance -= stakeVal;
+  document.getElementById("balance").textContent = balance;
+  betHistoryData.push({bets:[...bets], stake:stakeVal, totalOdds:bets.reduce((acc,b)=>acc*b.odds,1), status:'open'});
+  bets=[]; renderBets();
+  stake.value='';
+  renderBetHistory();
+}
+
+function renderBetHistory(){
+  betHistory.innerHTML='';
+  betHistoryData.filter(b=>b.status===currentBetTab).forEach((b,i)=>{
+    const li = document.createElement("li");
+    li.textContent = b.bets.map(bt=>`${bt.match}-${bt.team}`).join(', ') + ` | Stake: ${b.stake} | Odds: ${b.totalOdds.toFixed(2)} | Status: ${b.status}`;
+    betHistory.appendChild(li);
+  });
+}
+
+function showBetTab(tab){ currentBetTab=tab; renderBetHistory(); }
+
+function resolveBets(){
+  betHistoryData.forEach(b=>{
+    if(b.status==='open'){
+      const won = Math.random()>0.5;
+      if(won){
+        b.status='won';
+        balance += b.stake*b.totalOdds;
+      } else b.status='lost';
+    }
+  });
+  document.getElementById("balance").textContent = balance;
+  renderBetHistory();
+}
+</script>
+
+</body>
+</html>
